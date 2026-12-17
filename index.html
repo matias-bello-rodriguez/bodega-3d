@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="conductor-theme" content="none">
+<title>Bodega 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e9e5dc; color: #1f2a37;
+    font: 13px/1.2 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { display: block; touch-action: none; }
+  #bar { position: fixed; inset: 12px 12px auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; pointer-events: none; }
+  #bar > * { pointer-events: auto; }
+  #views { display: flex; flex-wrap: wrap; gap: 6px; }
+  button, input { font: inherit; color: inherit; height: 30px; box-sizing: border-box; border-radius: 15px;
+    border: 1px solid rgba(31, 42, 55, .18); background: rgba(255, 255, 255, .82); backdrop-filter: blur(6px); }
+  button { padding: 0 12px; font-weight: 600; letter-spacing: .03em; cursor: pointer; }
+  button:hover { background: #fff; }
+  button[aria-pressed=true] { background: #1f2a37; border-color: #1f2a37; color: #fff; }
+  #walk { margin-left: 8px; }
+  input { width: 190px; padding: 0 12px; margin-left: auto; outline-offset: 1px; }
+  input[aria-invalid=true] { border-color: #c0392b; color: #c0392b; }
+  :focus-visible { outline: 2px solid #e07a2f; }
+  output { min-width: 4ch; font-weight: 600; }
+  #hint { position: fixed; left: 14px; bottom: 10px; color: #6b7280; font-size: 12px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span id="views"></span>
+  <button id="walk" aria-pressed="false">FIRST PERSON</button>
+  <input id="q" type="search" placeholder="45 · N-12 · CAJA 7 DL" aria-label="Find a location" autocomplete="off">
+  <output id="hit" for="q"></output>
+</div>
+<div id="hint">drag: orbit · scroll: zoom · right-drag: pan</div>
+<script type="module">
+import * as THREE from 'https://esm.sh/three@0.170.0';
+import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+
+// Generated from the spreadsheet by build.py: floor-plan cells in meters, one zone per level.
+const DATA = /*DATA*/{"zones":[{"id":"piso1","name":"PRIMER PISO","cells":[{"r":0,"c":1,"rs":1,"cs":1,"k":"loc","t":"1"},{"r":0,"c":2,"rs":1,"cs":1,"k":"counter","t":"MESON"},{"r":0,"c":3,"rs":1,"cs":1,"k":"loc","t":"11"},{"r":0,"c":4,"rs":1,"cs":1,"k":"loc","t":"12"},{"r":0,"c":5,"rs":1,"cs":2,"k":"loc","t":"14"},{"r":0,"c":7,"rs":7,"cs":1,"k":"aisle","t":"PASILLO"},{"r":0,"c":8,"rs":2,"cs":1,"k":"loc","t":"22"},{"r":0,"c":9,"rs":2,"cs":1,"k":"loc","t":"23"},{"r":0,"c":10,"rs":7,"cs":1,"k":"aisle","t":"PASILLO"},{"r":0,"c":11,"rs":2,"cs":1,"k":"loc","t":"28"},{"r":1,"c":0,"rs":1,"cs":1,"k":"door","t":""},{"r":1,"c":1,"rs":2,"cs":3,"k":"aisle","t":"PASILLO"},{"r":1,"c":4,"rs":1,"cs":3,"k":"aisle","t":"PASILLO"},{"r":2,"c":0,"rs":1,"cs":1,"k":"door","t":"PUERTA"},{"r":2,"c":4,"rs":1,"cs":1,"k":"loc","t":"13"},{"r":2,"c":5,"rs":4,"cs":2,"k":"stairs","t":"ESCALERA","fw":1.816},{"r":2,"c":8,"rs":1,"cs":1,"k":"loc","t":"21"},{"r":2,"c":9,"rs":1,"cs":1,"k":"loc","t":"24"},{"r":2,"c":11,"rs":1,"cs":1,"k":"loc","t":"29"},{"r":3,"c":0,"rs":1,"cs":1,"k":"loc","t":"2"},{"r":3,"c":1,"rs":3,"cs":3,"k":"desk","t":"ESCRITORIOS DE BODEGA"},{"r":3,"c":4,"rs":1,"cs":1,"k":"loc","t":"10"},{"r":3,"c":8,"rs":1,"cs":2,"k":"aisle","t":"PASILLO"},{"r":3,"c":11,"rs":1,"cs":1,"k":"loc","t":"30"},{"r":4,"c":0,"rs":1,"cs":1,"k":"loc","t":"3"},{"r":4,"c":8,"rs":1,"cs":1,"k":"loc","t":"20"},{"r":4,"c":9,"rs":1,"cs":1,"k":"loc","t":"25"},{"r":4,"c":11,"rs":1,"cs":1,"k":"loc","t":"31"},{"r":5,"c":0,"rs":1,"cs":1,"k":"loc","t":"4"},{"r":5,"c":4,"rs":1,"cs":1,"k":"loc","t":"9"},{"r":5,"c":8,"rs":1,"cs":1,"k":"loc","t":"19"},{"r":5,"c":9,"rs":1,"cs":1,"k":"loc","t":"26"},{"r":5,"c":11,"rs":1,"cs":1,"k":"loc","t":"32"},{"r":6,"c":1,"rs":1,"cs":1,"k":"loc","t":"5"},{"r":6,"c":2,"rs":1,"cs":1,"k":"loc","t":"6"},{"r":6,"c":3,"rs":1,"cs":1,"k":"loc","t":"7"},{"r":6,"c":5,"rs":1,"cs":2,"k":"loc","t":"17"},{"r":6,"c":8,"rs":1,"cs":1,"k":"loc","t":"18"},{"r":6,"c":9,"rs":1,"cs":1,"k":"loc","t":"27"},{"r":6,"c":11,"rs":1,"cs":1,"k":"loc","t":"33"}],"open":[{"s":"W","i":1,"door":1},{"s":"W","i":2,"door":1},{"s":"N","i":7}],"site":"BODEGA 1","x":0,"y":0,"z":0,"h":3.0,"cols":[1.816,2.3,2.3,2.3,1.847,1.695,1.484,1.513,2.481,2.421,1.968,1.876],"rows":[0.722,0.722,1.685,1.754,2.372,2.372,2.372]},{"id":"piso2","name":"SEGUNDO PISO","cells":[{"r":0,"c":1,"rs":1,"cs":1,"k":"loc","t":"36"},{"r":0,"c":6,"rs":2,"cs":2,"k":"loc","t":"79"},{"r":0,"c":8,"rs":2,"cs":1,"k":"loc","t":"78"},{"r":0,"c":9,"rs":2,"cs":1,"k":"loc","t":"77"},{"r":1,"c":0,"rs":2,"cs":1,"k":"loc","t":"35"},{"r":1,"c":1,"rs":10,"cs":1,"k":"aisle","t":"PASILLO"},{"r":1,"c":2,"rs":2,"cs":1,"k":"loc","t":"37"},{"r":1,"c":3,"rs":2,"cs":1,"k":"loc","t":"42"},{"r":1,"c":4,"rs":10,"cs":1,"k":"aisle","t":"PASILLO"},{"r":1,"c":5,"rs":2,"cs":1,"k":"loc","t":"47"},{"r":1,"c":10,"rs":10,"cs":1,"k":"aisle","t":"PASILLO"},{"r":1,"c":11,"rs":2,"cs":1,"k":"loc","t":"85"},{"r":2,"c":6,"rs":1,"cs":4,"k":"aisle","t":"PASILLO"},{"r":3,"c":0,"rs":2,"cs":1,"k":"loc","t":"34"},{"r":3,"c":2,"rs":2,"cs":1,"k":"loc","t":"38"},{"r":3,"c":3,"rs":2,"cs":1,"k":"loc","t":"43"},{"r":3,"c":5,"rs":2,"cs":1,"k":"loc","t":"48"},{"r":3,"c":6,"rs":1,"cs":2,"k":"loc","t":"76"},{"r":3,"c":8,"rs":1,"cs":1,"k":"loc","t":"75"},{"r":3,"c":9,"rs":1,"cs":1,"k":"loc","t":"74"},{"r":3,"c":11,"rs":2,"cs":1,"k":"loc","t":"84"},{"r":4,"c":6,"rs":1,"cs":2,"k":"loc","t":"73"},{"r":4,"c":8,"rs":1,"cs":1,"k":"loc","t":"72"},{"r":4,"c":9,"rs":1,"cs":1,"k":"loc","t":"71"},{"r":5,"c":0,"rs":6,"cs":1,"k":"stairs","t":"ESCALERA"},{"r":5,"c":2,"rs":2,"cs":1,"k":"loc","t":"39"},{"r":5,"c":3,"rs":2,"cs":1,"k":"loc","t":"44"},{"r":5,"c":5,"rs":2,"cs":1,"k":"loc","t":"49"},{"r":5,"c":6,"rs":1,"cs":4,"k":"aisle","t":"PASILLO"},{"r":5,"c":11,"rs":2,"cs":1,"k":"loc","t":"83"},{"r":6,"c":6,"rs":1,"cs":2,"k":"loc","t":"70"},{"r":6,"c":8,"rs":1,"cs":1,"k":"loc","t":"69"},{"r":6,"c":9,"rs":1,"cs":1,"k":"loc","t":"68"},{"r":7,"c":2,"rs":2,"cs":1,"k":"loc","t":"40"},{"r":7,"c":3,"rs":2,"cs":1,"k":"loc","t":"45"},{"r":7,"c":5,"rs":2,"cs":1,"k":"loc","t":"50"},{"r":7,"c":6,"rs":1,"cs":2,"k":"loc","t":"67"},{"r":7,"c":8,"rs":1,"cs":1,"k":"loc","t":"66"},{"r":7,"c":9,"rs":1,"cs":1,"k":"loc","t":"65"},{"r":7,"c":11,"rs":2,"cs":1,"k":"loc","t":"82"},{"r":8,"c":6,"rs":1,"cs":4,"k":"aisle","t":"PASILLO"},{"r":9,"c":2,"rs":2,"cs":1,"k":"loc","t":"41"},{"r":9,"c":3,"rs":2,"cs":1,"k":"loc","t":"46"},{"r":9,"c":5,"rs":2,"cs":1,"k":"loc","t":"51"},{"r":9,"c":6,"rs":1,"cs":2,"k":"loc","t":"64"},{"r":9,"c":8,"rs":1,"cs":1,"k":"loc","t":"63"},{"r":9,"c":9,"rs":1,"cs":1,"k":"loc","t":"62"},{"r":9,"c":11,"rs":2,"cs":1,"k":"loc","t":"81"},{"r":10,"c":6,"rs":1,"cs":2,"k":"loc","t":"61"},{"r":10,"c":8,"rs":1,"cs":1,"k":"loc","t":"60"},{"r":10,"c":9,"rs":1,"cs":1,"k":"loc","t":"59"},{"r":11,"c":0,"rs":1,"cs":11,"k":"aisle","t":"PASILLO"},{"r":11,"c":11,"rs":2,"cs":1,"k":"loc","t":"80"},{"r":12,"c":0,"rs":1,"cs":1,"k":"loc","t":"52"},{"r":12,"c":1,"rs":1,"cs":1,"k":"loc","t":"53"},{"r":12,"c":2,"rs":1,"cs":2,"k":"loc","t":"54"},{"r":12,"c":4,"rs":1,"cs":2,"k":"loc","t":"55"},{"r":12,"c":6,"rs":1,"cs":2,"k":"loc","t":"56"},{"r":12,"c":8,"rs":1,"cs":1,"k":"loc","t":"57"},{"r":12,"c":9,"rs":1,"cs":1,"k":"loc","t":"58"}],"open":[],"site":"BODEGA 1","x":11.245,"y":3.2,"z":0.753,"h":2.6,"cols":[1.816,2.3,2.3,2.3,1.847,1.695,1.484,1.513,2.481,2.421,1.968,1.876],"rows":[0.586,0.586,0.586,0.865,0.781,0.809,0.837,0.726,1.005,1.06,1.033,1.284,1.842],"posts":[[16.47,0.1],[16.47,11.9],[20.19,0.1],[20.19,11.9],[23.9,0.1],[23.9,11.9]]},{"id":"balcon","name":"BALCON","cells":[{"r":0,"c":0,"rs":1,"cs":1,"k":"loc","t":"86"},{"r":0,"c":1,"rs":1,"cs":1,"k":"loc","t":"87"},{"r":0,"c":2,"rs":1,"cs":1,"k":"loc","t":"88"},{"r":0,"c":3,"rs":1,"cs":1,"k":"loc","t":"89"},{"r":0,"c":4,"rs":1,"cs":1,"k":"loc","t":"90"},{"r":0,"c":5,"rs":1,"cs":1,"k":"loc","t":"91"},{"r":0,"c":6,"rs":1,"cs":1,"k":"loc","t":"92"},{"r":0,"c":7,"rs":1,"cs":1,"k":"loc","t":"93"},{"r":0,"c":8,"rs":1,"cs":1,"k":"loc","t":"94"},{"r":0,"c":9,"rs":1,"cs":1,"k":"loc","t":"95"},{"r":0,"c":10,"rs":1,"cs":1,"k":"loc","t":"96"},{"r":0,"c":11,"rs":1,"cs":1,"k":"loc","t":"97"},{"r":1,"c":0,"rs":1,"cs":12,"k":"aisle","t":"PASILLO"}],"open":[],"site":"BODEGA 1","x":11.245,"y":3.2,"z":12.753,"h":1.1,"rail":1,"skip":"N","cols":[1.816,2.3,2.3,2.3,1.847,1.695,1.484,1.513,2.481,2.421,1.968,1.876],"rows":[2.017,1.07],"posts":[[0.1,2.99],[4.07,2.99],[8.03,2.99],[12.0,2.99],[15.97,2.99],[19.93,2.99],[23.9,2.99]]},{"id":"neumaticos","name":"NEUMATICOS","cells":[{"r":1,"c":2,"rs":1,"cs":1,"k":"loc","t":"N-35"},{"r":1,"c":3,"rs":1,"cs":1,"k":"loc","t":"N-36"},{"r":1,"c":4,"rs":1,"cs":1,"k":"loc","t":"N-37"},{"r":1,"c":5,"rs":1,"cs":1,"k":"loc","t":"N-38"},{"r":1,"c":6,"rs":1,"cs":1,"k":"loc","t":"N-39"},{"r":1,"c":7,"rs":7,"cs":1,"k":"aisle","t":"PASILLO"},{"r":2,"c":2,"rs":1,"cs":1,"k":"loc","t":"N-30"},{"r":2,"c":3,"rs":1,"cs":1,"k":"loc","t":"N-31"},{"r":2,"c":4,"rs":1,"cs":1,"k":"loc","t":"N-32"},{"r":2,"c":5,"rs":1,"cs":1,"k":"loc","t":"N-33"},{"r":2,"c":6,"rs":1,"cs":1,"k":"loc","t":"N-34"},{"r":3,"c":2,"rs":1,"cs":1,"k":"loc","t":"N-25"},{"r":3,"c":3,"rs":1,"cs":1,"k":"loc","t":"N-26"},{"r":3,"c":4,"rs":1,"cs":1,"k":"loc","t":"N-27"},{"r":3,"c":5,"rs":1,"cs":1,"k":"loc","t":"N-28"},{"r":3,"c":6,"rs":1,"cs":1,"k":"loc","t":"N-30"},{"r":4,"c":1,"rs":1,"cs":1,"k":"loc","t":"N-19"},{"r":4,"c":2,"rs":1,"cs":1,"k":"loc","t":"N-20"},{"r":4,"c":3,"rs":1,"cs":1,"k":"loc","t":"N-21"},{"r":4,"c":4,"rs":1,"cs":1,"k":"loc","t":"N-22"},{"r":4,"c":5,"rs":1,"cs":1,"k":"loc","t":"N-23"},{"r":4,"c":6,"rs":1,"cs":1,"k":"loc","t":"N-24"},{"r":5,"c":1,"rs":1,"cs":1,"k":"loc","t":"N-13"},{"r":5,"c":2,"rs":1,"cs":1,"k":"loc","t":"N-14"},{"r":5,"c":3,"rs":1,"cs":1,"k":"loc","t":"N-15"},{"r":5,"c":4,"rs":1,"cs":1,"k":"loc","t":"N-16"},{"r":5,"c":5,"rs":1,"cs":1,"k":"loc","t":"N-17"},{"r":5,"c":6,"rs":1,"cs":1,"k":"loc","t":"N-18"},{"r":6,"c":0,"rs":1,"cs":1,"k":"loc","t":"N-7"},{"r":6,"c":1,"rs":1,"cs":1,"k":"loc","t":"N-8"},{"r":6,"c":2,"rs":1,"cs":1,"k":"loc","t":"N-9"},{"r":6,"c":3,"rs":1,"cs":1,"k":"loc","t":"N-10"},{"r":6,"c":5,"rs":1,"cs":1,"k":"loc","t":"N-11"},{"r":6,"c":6,"rs":1,"cs":1,"k":"loc","t":"N-12"},{"r":7,"c":0,"rs":1,"cs":1,"k":"loc","t":"N-1"},{"r":7,"c":1,"rs":1,"cs":1,"k":"loc","t":"N-2"},{"r":7,"c":2,"rs":1,"cs":1,"k":"loc","t":"N-3"},{"r":7,"c":3,"rs":1,"cs":1,"k":"loc","t":"N-4"},{"r":7,"c":5,"rs":1,"cs":1,"k":"loc","t":"N-5"},{"r":7,"c":6,"rs":1,"cs":1,"k":"loc","t":"N-6"}],"open":[],"site":"NEUMATICOS","x":41.24,"y":0,"z":0,"h":3.0,"tires":1,"cols":[1.25,1.25,1.25,1.25,1.25,1.25,1.25,1.25],"rows":[1.25,1.25,1.25,1.25,1.25,1.25,1.25,1.25,1.25,1.25]}],"diesel":{"id":"diesel","name":"DIESEL","site":"DIESEL","x":57.24,"y":0,"z":0,"groups":[{"name":"CAJAS","items":["CAJA 1","CAJA 2","CAJA 3","CAJA 4","CAJA 5","CAJA 6","CAJA 7","CAJA 8","CAJA 9","CAJA 10","CAJA 11","CAJA 12","CAJA 13","CAJA 14","CAJA 15","CAJA 16","CAJA 17","CAJA 18","CAJA 19","CAJA 20","CAJA 21","CAJA 22","CAJA 23","CAJA 24","CAJA 25","CAJA 26","CAJA 27","CAJA 28","CAJA 29","CAJA 30","CAJA 31","CAJA 32","CAJA 33","CAJA 34","CAJA 35","CAJA 36","CAJA 37","CAJA 38","CAJA 39","CAJA 40","CAJA 41","CAJA 42","CAJA 43","CAJA 44","CAJA 45","CAJA 46","CAJA 47","CAJA 48","CAJA 49","CAJA 50","CAJA 51","CAJA 52","CAJA 53","CAJA 54","CAJA 55","CAJA 56","CAJA 57","CAJA 58","CAJA 59","CAJA 60","CAJA 61","CAJA 62","CAJA 63","CAJA 64","CAJA 65","CAJA 66","CAJA 67","CAJA 68","CAJA 69","CAJA 70","CAJA 71","CAJA 72","CAJA 73","CAJA 74","CAJA 75","CAJA 76","CAJA 77","CAJA 78","CAJA 79","CAJA 80","CAJA 81","CAJA 82","CAJA 83","CAJA 84","CAJA 85","CAJA 86","CAJA 87","CAJA 88","CAJA 89","CAJA 90","CAJA 91","CAJA 92","CAJA 93","CAJA 94","CAJA 95","CAJA 96","CAJA 97","CAJA 98","CAJA 99","CAJA 100","CAJA 101","CAJA 102","CAJA 103","CAJA 104","CAJA 105","CAJA 106","CAJA 107","CAJA 108","CAJA 109","CAJA 110","CAJA 111","CAJA 112","CAJA 113","CAJA 114","CAJA 115","CAJA 116","CAJA 117","CAJA 118","CAJA 119","CAJA 120","CAJA 121","CAJA 122"]},{"name":"CAJAS DL","items":["CAJA 1 DL","CAJA 2 DL","CAJA 3 DL","CAJA 4 DL","CAJA 5 DL","CAJA 6 DL","CAJA 7 DL","CAJA 8 DL","CAJA 9 DL","CAJA 10 DL"]},{"name":"CAJAS CD","items":["CAJA 1 CD","CAJA 2 CD","CAJA 3 CD","CAJA 4 CD","CAJA 5 CD","CAJA 6 CD","CAJA 7 CD","CAJA 8 CD","CAJA 9 CD","CAJA 10 CD"]}],"note":"illustrative layout: the sheet only lists the boxes"}}/*END*/;
+
+const V3 = THREE.Vector3;
+const INK = '#1f2a37', FONT = 'ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif';
+const PPM = 80;      // floor-plan texture pixels per meter
+const RACK_H = 2;    // rack height; not in the sheet
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9e5dc);
+const camera = new THREE.PerspectiveCamera(35, 1, .5, 600);
+const controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: true, maxPolarAngle: Math.PI / 2 - .04, minDistance: 3, maxDistance: 180 });
+
+// ---- textures -------------------------------------------------------------
+const aniso = renderer.capabilities.getMaxAnisotropy();
+function canvasTex(w, h, draw) {
+  const c = Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) });
+  draw(c.getContext('2d'), c.width, c.height);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = aniso;
+  return t;
+}
+// Centered text sized to its box; long words turn vertical in tall boxes (aisles), numbers never do.
+function fitText(g, text, x, y, w, h, color, fill = .6, max = 1e9) {
+  g.save();
+  g.translate(x + w / 2, y + h / 2);
+  if (h > w * 1.5 && text.length > 3) { g.rotate(-Math.PI / 2); [w, h] = [h, w]; }
+  g.font = `600 100px ${FONT}`;
+  const size = Math.min(max, h * fill, w * .86 / g.measureText(text).width * 100);
+  g.font = `600 ${size}px ${FONT}`;
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 0, size * .05);
+  g.restore();
+}
+function labelTex(text, wm, hm, bg = INK, fg = '#fff') {
+  return canvasTex(Math.max(48, wm * 110), Math.max(32, hm * 110), (g, w, h) => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3);
+    fitText(g, text, 0, 0, w, h, fg, .64);
+  });
+}
+// One shared rack face: blue uprights, orange beams, cartons on four levels.
+const rackTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#39424e'; g.fillRect(0, 0, w, h);
+  for (let lvl = 0, k = 0; lvl < 4; lvl++) {
+    const base = lvl * 64 + 56;
+    for (let x = 14; x < w - 30; k++) {
+      const bw = Math.min(30 + k * 37 % 28, w - 14 - x), bh = 30 + k * 53 % 20;
+      g.fillStyle = k % 3 ? '#c9a26b' : '#b48a52'; g.fillRect(x, base - bh, bw, bh);
+      x += bw + 4;
+    }
+    g.fillStyle = '#e07a2f'; g.fillRect(0, base, w, 8);
+  }
+  g.fillStyle = '#2f5d8a'; g.fillRect(0, 0, 10, h); g.fillRect(w - 10, 0, 10, h);
+});
+
+// ---- materials and mesh helpers --------------------------------------------
+const lam = (color, o) => new THREE.MeshLambertMaterial({ color, ...o });
+const glass = opacity => lam(0x1f2a37, { transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+const M = {
+  slab: lam(0xc9c4b8), rack: lam(0xffffff, { map: rackTex }), dark: lam(0x2b3440), wall: glass(.2), rail: glass(.34),
+  door: lam(0xc0392b), counter: lam(0xb5452f), wood: lam(0xc8a67a), stair: lam(0xa3abb5), tire: lam(0x24272c),
+  line: new THREE.LineBasicMaterial({ color: 0x1f2a37, transparent: true, opacity: .55 }),
+};
+function box(parent, w, h, d, x, y, z, mat, cast = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = cast; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+const faces = (side, top, front = side) => [side, side, top, side, front, side]; // +x -x +y -y +z -z
+const prefix = a => a.reduce((acc, v) => (acc.push(acc.at(-1) + v), acc), [0]);
+
+// label -> [{ zone, pos }] for the search box
+const locs = new Map();
+const norm = s => s.trim().toUpperCase().replace(/\s+/g, ' ');
+function register(label, zone, x, y, z) {
+  const key = norm(label);
+  locs.set(key, [...(locs.get(key) ?? []), { zone, pos: new V3(zone.x + x, zone.y + y, zone.z + z) }]);
+}
+
+// ---- a floor-plan zone ------------------------------------------------------
+const FLOOR = { aisle: ['#ece7da', '#a0977f'], desk: ['#e0d4bd', '#8a7a5c'], stairs: ['#c2c8cf', '#566070'],
+  door: ['#e6b4ac', '#a33b2e'], loc: ['#bdb7aa'], counter: ['#bdb7aa'] };
+const signGeo = new THREE.PlaneGeometry(.56, .34);
+const tireGeo = new THREE.TorusGeometry(.33, .15, 10, 28).rotateX(Math.PI / 2);
+
+function buildZone(z) {
+  const g = new THREE.Group();
+  g.position.set(z.x, z.y, z.z);
+  const xs = prefix(z.cols), zs = prefix(z.rows), W = xs.at(-1), D = zs.at(-1);
+  const rect = c => ({ x: xs[c.c], z: zs[c.r], w: xs[c.c + c.cs] - xs[c.c], d: zs[c.r + c.rs] - zs[c.r] });
+
+  // The sheet itself, painted on the slab: aisles, footprints and their names.
+  const plan = canvasTex(W * PPM, D * PPM, (c, w, h) => {
+    c.fillStyle = '#d6d1c6'; c.fillRect(0, 0, w, h);
+    for (const cell of z.cells) {
+      const r = rect(cell), [x, y, cw, ch] = [r.x, r.z, r.w, r.d].map(v => v * PPM), [fill, ink] = FLOOR[cell.k];
+      c.fillStyle = fill; c.fillRect(x, y, cw, ch);
+      if (cell.k === 'stairs') { // tread lines across the run
+        c.strokeStyle = 'rgba(86,96,112,.35)'; c.lineWidth = 2; c.beginPath();
+        for (let t = .3 * PPM; t < Math.max(cw, ch); t += .3 * PPM)
+          ch > cw ? (c.moveTo(x, y + t), c.lineTo(x + cw, y + t)) : (c.moveTo(x + t, y), c.lineTo(x + t, y + ch));
+        c.stroke();
+      }
+      if (ink && cell.t) fitText(c, cell.t, x, y, cw, ch, ink, .5, PPM * .5);
+      c.strokeStyle = 'rgba(31,42,55,.16)'; c.lineWidth = 2; c.strokeRect(x, y, cw, ch);
+    }
+  });
+  // Upper floors are cut open at their stairwell so the flight from below comes up through the slab.
+  const well = z.y > 0 && z.cells.find(c => c.k === 'stairs'), o = well ? rect(well) : { x: W, z: 0, w: 0, d: D };
+  const mats = faces(M.slab, lam(0xffffff, { map: plan }));
+  for (const [x0, z0, x1, z1] of [[0, 0, o.x, D], [o.x + o.w, 0, W, D], [o.x, 0, o.x + o.w, o.z], [o.x, o.z + o.d, o.x + o.w, D]]) {
+    if (x1 - x0 < .01 || z1 - z0 < .01) continue;
+    const m = box(g, x1 - x0, .2, z1 - z0, (x0 + x1) / 2, -.1, (z0 + z1) / 2, mats, z.y > 0), { uv, position: p } = m.geometry.attributes;
+    m.userData = { floor: 1, pass: 1 };
+    for (let i = 8; i < 12; i++) uv.setXY(i, (m.position.x + p.getX(i)) / W, 1 - (m.position.z + p.getZ(i)) / D); // top face keeps its place in the plan
+  }
+  for (const [px, pz] of z.posts ?? []) box(g, .2, z.y - .2, .2, px, -(z.y + .2) / 2, pz, M.dark);
+  const aisle = z.cells.filter(c => c.k === 'aisle').map(rect).sort((a, b) => b.w * b.d - a.w * a.d)[0];
+  z.spawn = [aisle.x + aisle.w / 2, aisle.z + aisle.d / 2]; // first-person start: middle of the biggest aisle
+
+  for (const cell of z.cells) {
+    const r = rect(cell), cx = r.x + r.w / 2, cz = r.z + r.d / 2, pad = .06;
+    if (cell.k === 'loc' && z.tires) {
+      for (let i = 0; i < 4; i++) {
+        const t = new THREE.Mesh(tireGeo, M.tire);
+        t.position.set(cx, .15 + i * .3, cz); t.castShadow = t.receiveShadow = true; g.add(t);
+      }
+      box(g, .84, .03, .46, cx, 1.215, cz, faces(M.dark, lam(0xffffff, { map: labelTex(cell.t, .84, .46) })));
+      register(cell.t, z, cx, 1.23, cz);
+    } else if (cell.k === 'loc') {
+      const w = r.w - pad * 2, d = r.d - pad * 2;
+      box(g, w, RACK_H, d, cx, RACK_H / 2, cz, faces(M.rack, lam(0xffffff, { map: labelTex(cell.t, w, d) })));
+      // The same number at eye level on every side, for whoever is walking the aisles.
+      const sign = lam(0xffffff, { map: labelTex(cell.t, .56, .34, '#fff', INK) });
+      for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+        const m = new THREE.Mesh(signGeo, sign);
+        m.position.set(cx + nx * (w / 2 + .012), 1.55, cz + nz * (d / 2 + .012));
+        m.rotation.y = Math.atan2(nx, nz);
+        m.userData.pass = 1;
+        g.add(m);
+      }
+      register(cell.t, z, cx, RACK_H, cz);
+    } else if (cell.k === 'counter') {
+      const w = r.w - pad * 2, d = r.d - pad * 2;
+      box(g, w, 1, d, cx, .5, cz, faces(M.counter, lam(0xffffff, { map: labelTex(cell.t, w, d, '#8f3524') })));
+    } else if (cell.k === 'desk') {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const dx = cx + sx * r.w / 4, dz = cz + sz * r.d / 3.4;
+        box(g, 1.6, .05, .8, dx, .75, dz, M.wood);
+        for (const leg of [-.75, .75]) box(g, .05, .72, .7, dx + leg, .36, dz, M.dark);
+      }
+    } else if (cell.k === 'stairs' && z.y === 0) {
+      // Climb along the long side and land flush with the floor above, inside its stairwell.
+      const n = 16, alongZ = r.d >= r.w, run = (alongZ ? r.d : r.w) / n, wide = Math.min(alongZ ? r.w : r.d, cell.fw ?? 99) - .3;
+      for (let i = 0; i < n; i++) {
+        const h = (i + 1) * (z.h + .2) / n, at = (i + .5) * run;
+        (alongZ ? box(g, wide, h, run, cx, h / 2, r.z + at, M.stair) : box(g, run, h, wide, r.x + at, h / 2, cz, M.stair)).userData.floor = 1;
+      }
+    }
+  }
+
+  // Perimeter: black cells in the sheet become walls (or a railing); labelled wall cells are openings.
+  const open = new Map(z.open.map(o => [o.s + o.i, o])), T = .14, mat = z.rail ? M.rail : M.wall;
+  for (const [side, edge] of [['N', xs], ['S', xs], ['W', zs], ['E', zs]]) {
+    if (z.skip?.includes(side)) continue;
+    for (let i = 0, j; i < edge.length - 1; i = j) {
+      const o = open.get(side + i);
+      for (j = i + 1; j < edge.length - 1 && open.get(side + j)?.door === o?.door && !!open.get(side + j) === !!o;) j++;
+      if (o && !o.door) continue; // plain opening
+      const len = edge[j] - edge[i], mid = (edge[i] + edge[j]) / 2, h = o ? 2.1 : z.h, ns = side === 'N' || side === 'S';
+      const off = side === 'N' || side === 'W' ? -T / 2 : (ns ? D : W) + T / 2;
+      const m = ns ? box(g, len, h, T, mid, h / 2, off, o ? M.door : mat, !!o) : box(g, T, h, len, off, h / 2, mid, o ? M.door : mat, !!o);
+      if (o) m.userData.pass = 1; // doors can be walked through
+      else g.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), M.line).translateX(m.position.x).translateY(h / 2).translateZ(m.position.z));
+    }
+  }
+  return g;
+}
+
+// ---- DIESEL: the sheet is a list of boxes, so the shelving runs are made up ---
+function buildDiesel(d) {
+  const g = new THREE.Group();
+  g.position.set(d.x, 0, d.z);
+  const per = 5, perRun = 13, pitch = .7, bw = .62, bh = .4, bd = .5, gap = 3, W = 11;
+  const tint = [['#c9a26b', '#f1e2c6'], ['#7f9fc2', '#dbe7f5'], ['#8fae8b', '#e0eddc']];
+  const heads = [];
+  let x0 = 1, z0 = 1.8;
+  d.groups.forEach((grp, gi) => {
+    const cols = Math.ceil(grp.items.length / per), runs = Math.ceil(cols / perRun), [body, face] = tint[gi % tint.length];
+    const side = lam(body);
+    if (x0 > 1 && x0 + cols * pitch > W - 1) { x0 = 1; z0 += gap; }
+    heads.push({ t: grp.name, x: x0, z: z0 + (runs - 1) * gap });
+    grp.items.forEach((t, i) => {
+      const col = Math.floor(i / per), x = x0 + (col % perRun + .5) * pitch, z = z0 + Math.floor(col / perRun) * gap, y = (i % per + .5) * bh;
+      box(g, bw, bh - .03, bd, x, y, z, faces(side, side, lam(0xffffff, { map: labelTex(t, bw, bh, face, INK) })));
+      register(t, d, x, y + bh / 2, z);
+    });
+    if (runs > 1) { x0 = 1; z0 += runs * gap; } else x0 += cols * pitch + 1.2;
+  });
+  const D = z0 + 1.6;
+  const pad = canvasTex(W * PPM, D * PPM, (c, w, h) => {
+    c.fillStyle = '#d6d1c6'; c.fillRect(0, 0, w, h);
+    c.setLineDash([18, 14]); c.strokeStyle = 'rgba(31,42,55,.4)'; c.lineWidth = 4; c.strokeRect(6, 6, w - 12, h - 12);
+    c.font = `600 ${PPM * .42}px ${FONT}`; c.fillStyle = '#857c68'; c.textBaseline = 'top';
+    for (const hd of heads) c.fillText(hd.t, hd.x * PPM, (hd.z + .55) * PPM);
+  });
+  box(g, W, .2, D, W / 2, -.1, D / 2, faces(M.slab, lam(0xffffff, { map: pad })), false).userData = { floor: 1, pass: 1 };
+  d.spawn = [W / 2 + 1, D - .6];
+  return g;
+}
+
+// ---- scene ------------------------------------------------------------------
+const zones = [...DATA.zones, DATA.diesel];
+zones.forEach(z => scene.add(z.group = z.groups ? buildDiesel(z) : buildZone(z)));
+scene.updateMatrixWorld(true);
+zones.forEach(z => z.box = new THREE.Box3().setFromObject(z.group));
+const all = zones.reduce((b, z) => b.union(z.box), new THREE.Box3());
+const mid = all.getCenter(new V3());
+
+for (const site of new Set(zones.map(z => z.site))) { // site names lying on the ground in front of each building
+  const own = zones.filter(z => z.site === site), b = own.reduce((acc, z) => acc.union(z.box), new THREE.Box3());
+  const note = own.find(z => z.note)?.note, w = 14, tex = canvasTex(1024, 180, g => {
+    g.textBaseline = 'top';
+    g.font = `700 92px ${FONT}`; g.fillStyle = INK; g.fillText(site, 0, 4);
+    if (note) { g.font = `400 38px ${FONT}`; g.fillStyle = '#6b7280'; g.fillText(note, 2, 120); }
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 180 / 1024).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.position.set(b.min.x + w / 2, -.19, b.max.z + 2);
+  scene.add(m);
+}
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xcbc4b6, 2));
+const sun = new THREE.DirectionalLight(0xfff3dd, 2.2);
+sun.position.set(mid.x - 26, 46, mid.z + 30);
+sun.target.position.copy(mid);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 30, bottom: -30, near: 1, far: 150 });
+sun.shadow.bias = -.0005; sun.shadow.normalBias = .03;
+scene.add(sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: .2 }));
+ground.position.y = -.2; ground.receiveShadow = true;
+scene.add(ground);
+
+const marks = new THREE.Group(); // bobbing pins over search hits
+const pinGeo = new THREE.ConeGeometry(.32, .9, 20).rotateX(Math.PI), pinMat = new THREE.MeshBasicMaterial({ color: 0xe11d48 });
+scene.add(marks);
+
+// ---- views and search ---------------------------------------------------------
+let goal = null, touched = false, current = 0;
+const DIR = new V3(.28, .95, .85).normalize();
+const RIGHT = new V3(0, 1, 0).cross(DIR).normalize(), UP = DIR.clone().cross(RIGHT);
+function frame(b, instant) { // back off along DIR until all eight corners of the box are on screen
+  const c = b.getCenter(new V3()), half = b.getSize(new V3()).multiplyScalar(.5), t = Math.tan(camera.fov * Math.PI / 360);
+  let dist = 0;
+  for (let i = 0; i < 8; i++) {
+    const p = new V3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).multiply(half), depth = p.dot(DIR);
+    dist = Math.max(dist, depth + Math.abs(p.dot(RIGHT)) / t / camera.aspect, depth + Math.abs(p.dot(UP)) / t);
+  }
+  goal = { pos: c.clone().addScaledVector(DIR, dist * 1.12), target: c };
+  if (instant) { camera.position.copy(goal.pos); controls.target.copy(goal.target); goal = null; }
+}
+const views = [{ name: 'ALL', box: all }, ...zones];
+function setView(i, instant, b) {
+  const v = views[current = i] ?? views[current = 0];
+  buttons.forEach((el, n) => el.setAttribute('aria-pressed', n === current));
+  // Looking at one level hides the rest of its building that is not below it; on foot everything stays.
+  zones.forEach(z => z.group.visible = walking || !(v.site && z !== v && z.site === v.site && z.y >= v.y));
+  if (walking) spawn(v.spawn ? v : zones[0], b?.getCenter(new V3()));
+  else frame(b ?? v.box, instant);
+}
+const buttons = views.map((v, i) => {
+  const el = Object.assign(document.createElement('button'), { textContent: v.name, onclick: () => { touched = true; setView(i); } });
+  document.getElementById('views').append(el);
+  return el;
+});
+
+const q = document.getElementById('q'), hitOut = document.getElementById('hit');
+q.addEventListener('input', () => {
+  const hits = locs.get(norm(q.value)) ?? [];
+  marks.clear();
+  q.setAttribute('aria-invalid', !!q.value.trim() && !hits.length);
+  hitOut.textContent = hits.length ? hits[0].zone.name + (hits.length > 1 ? ` ×${hits.length}` : '') : '';
+  if (!hits.length) return;
+  for (const h of hits) marks.add(new THREE.Mesh(pinGeo, pinMat).translateX(h.pos.x).translateY(h.pos.y + .75).translateZ(h.pos.z));
+  touched = true;
+  setView(views.indexOf(hits[0].zone), false, new THREE.Box3().setFromPoints(hits.map(h => h.pos)).expandByScalar(4));
+});
+
+// ---- first person ---------------------------------------------------------------
+// Walk on whatever is underfoot (slabs and stair treads, so the stairs really climb) and stop at anything solid.
+const EYE = 1.6, keys = new Set(), ray = new THREE.Raycaster(), DOWN = new V3(0, -1, 0), floors = [], solids = [];
+zones.forEach(z => z.group.traverse(o => { if (o.isMesh) { if (o.userData.floor) floors.push(o); if (!o.userData.pass) solids.push(o); } }));
+let walking = false, yaw = 0, pitch = 0, feet = 0, last = 0;
+const down = c => keys.has(c) ? 1 : 0;
+
+function spawn(z, lookAt) {
+  camera.position.set(z.x + z.spawn[0], z.y + EYE, z.z + z.spawn[1]);
+  feet = z.y; pitch = 0;
+  yaw = lookAt ? Math.atan2(camera.position.x - lookAt.x, camera.position.z - lookAt.z) : 0; // 0 faces north, like the sheet
+}
+function walk(dt) {
+  const p = camera.position, sin = Math.sin(yaw), cos = Math.cos(yaw), speed = (down('ShiftLeft') || down('ShiftRight') ? 7 : 3) * dt;
+  const fwd = (down('KeyW') || down('ArrowUp')) - (down('KeyS') || down('ArrowDown')), side = down('KeyD') - down('KeyA');
+  yaw += (down('ArrowLeft') - down('ArrowRight')) * 1.8 * dt;
+  const step = { x: (-sin * fwd + cos * side) * speed, z: (-cos * fwd - sin * side) * speed };
+  for (const axis of ['x', 'z']) { // one axis at a time, so a blocked step slides along the obstacle
+    if (!step[axis]) continue;
+    ray.set(new V3(p.x, feet + .5, p.z), new V3(axis === 'x' ? Math.sign(step.x) : 0, 0, axis === 'z' ? Math.sign(step.z) : 0));
+    ray.far = Math.abs(step[axis]) + .35;
+    if (!ray.intersectObjects(solids, false).length) p[axis] += step[axis];
+  }
+  ray.set(new V3(p.x, feet + .7, p.z), DOWN); ray.far = 60;
+  const ground = ray.intersectObjects(floors, false)[0]?.point.y ?? -.2;
+  feet += (ground - feet) * Math.min(1, dt * 12);
+  p.y = feet + EYE;
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+}
+
+const walkBtn = document.getElementById('walk'), hint = document.getElementById('hint'), orbitHint = hint.textContent;
+walkBtn.onclick = () => {
+  walking = !walking; touched = true; goal = null;
+  walkBtn.setAttribute('aria-pressed', walking);
+  controls.enabled = !walking;
+  Object.assign(camera, walking ? { fov: 68, near: .08 } : { fov: 35, near: .5 });
+  camera.updateProjectionMatrix();
+  hint.textContent = walking ? 'W A S D / arrows: walk · drag: look · shift: run · zone buttons: jump there' : orbitHint;
+  setView(current, true);
+  walkBtn.blur(); // so the keys go to walking, not to the button
+};
+// ponytail: drag to look instead of pointer lock, which the artifact sandbox may refuse
+renderer.domElement.addEventListener('pointerdown', e => walking && renderer.domElement.setPointerCapture(e.pointerId));
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!walking || !e.buttons) return;
+  yaw -= e.movementX * .004;
+  pitch = Math.max(-1.3, Math.min(1.3, pitch - e.movementY * .004));
+});
+addEventListener('keydown', e => {
+  if (e.target === q) return;
+  keys.add(e.code);
+  if (walking && e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  if (!touched) setView(current, true);
+}
+addEventListener('resize', resize);
+controls.addEventListener('start', () => { goal = null; touched = true; });
+current = +location.hash.slice(1) || 0; // #3 opens on the fourth view
+resize();
+
+renderer.setAnimationLoop(ms => {
+  const dt = Math.min(.05, (ms - last) / 1000);
+  last = ms;
+  if (walking) walk(dt);
+  else {
+    if (goal) {
+      camera.position.lerp(goal.pos, .14); controls.target.lerp(goal.target, .14);
+      if (camera.position.distanceTo(goal.pos) < .02) goal = null;
+    }
+    controls.update();
+  }
+  marks.position.y = .2 * Math.sin(ms / 260);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
